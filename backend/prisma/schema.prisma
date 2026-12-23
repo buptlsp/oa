@@ -1,0 +1,271 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ 系统用户（飞书身份映射） ============
+model SysUser {
+  id             BigInt    @id @default(autoincrement())
+  feishuUnionId  String    @unique @map("feishu_union_id") @db.VarChar(64)
+  feishuOpenId   String?   @map("feishu_open_id") @db.VarChar(64)
+  name           String    @db.VarChar(64)
+  avatarUrl      String?   @map("avatar_url") @db.VarChar(512)
+  role           String    @default("EMPLOYEE") @db.VarChar(20)
+  status         Int       @default(1)
+  referralResumes RecResumeVersion[]
+  stageAudits    RecStageAudit[]
+  interviews     RecInterview[]
+  interviewerRounds RecPositionRoundInterviewer[]
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@map("sys_user")
+}
+
+// ============ 职位 ============
+model RecPosition {
+  id          BigInt                @id @default(autoincrement())
+  code        String                @unique @db.VarChar(32)
+  name        String                @db.VarChar(128)
+  department  String?               @db.VarChar(64)
+  headcount   Int                   @default(1)
+  status      String                @default("DRAFT") @db.VarChar(20)
+  description String?
+  keywords    String?               @db.VarChar(256)
+  publishedAt DateTime?             @map("published_at")
+  closedAt    DateTime?             @map("closed_at")
+  createdBy   BigInt?               @map("created_by")
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+  rounds      RecPositionRound[]
+  candidates  RecCandidate[]
+  resumeVersions RecResumeVersion[]
+  offers       RecOffer[]
+
+  @@map("rec_position")
+}
+
+model RecPositionRound {
+  id          BigInt                        @id @default(autoincrement())
+  positionId  BigInt                        @map("position_id")
+  roundNo     Int                           @map("round_no")
+  roundName   String?                       @map("round_name") @db.VarChar(64)
+  createdAt   DateTime                      @default(now()) @map("created_at")
+  position    RecPosition                   @relation(fields: [positionId], references: [id])
+  interviewers RecPositionRoundInterviewer[]
+
+  @@unique([positionId, roundNo])
+  @@map("rec_position_round")
+}
+
+model RecPositionRoundInterviewer {
+  id                BigInt          @id @default(autoincrement())
+  positionRoundId   BigInt          @map("position_round_id")
+  interviewerUserId BigInt          @map("interviewer_user_id")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  positionRound     RecPositionRound @relation(fields: [positionRoundId], references: [id])
+  interviewer       SysUser?         @relation(fields: [interviewerUserId], references: [id])
+
+  @@unique([positionRoundId, interviewerUserId])
+  @@map("rec_position_round_interviewer")
+}
+
+// ============ 候选人（手机号唯一标识） ============
+model RecCandidate {
+  id               BigInt             @id @default(autoincrement())
+  name             String?            @db.VarChar(64)
+  phoneHash        String?            @unique @map("phone_hash") @db.Char(64)
+  phoneEncrypted   String?            @map("phone_encrypted") @db.VarChar(512)
+  phoneMasked      String?            @map("phone_masked") @db.VarChar(20)
+  emailHash        String?            @map("email_hash") @db.Char(64)
+  emailEncrypted   String?            @map("email_encrypted") @db.VarChar(512)
+  emailMasked      String?            @map("email_masked") @db.VarChar(128)
+  currentStage     String             @map("current_stage") @db.VarChar(20)
+  currentPositionId BigInt?           @map("current_position_id")
+  currentPosition   RecPosition?      @relation(fields: [currentPositionId], references: [id])
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  resumeVersions   RecResumeVersion[]
+  stageAudits      RecStageAudit[]
+  interviews       RecInterview[]
+  offers           RecOffer[]
+
+  @@index([currentStage])
+  @@index([currentPositionId])
+  @@map("rec_candidate")
+}
+
+// ============ 简历版本 ============
+model RecResumeVersion {
+  id             BigInt        @id @default(autoincrement())
+  candidateId    BigInt        @map("candidate_id")
+  channel        String        @db.VarChar(20)
+  source         String?       @db.VarChar(64)
+  positionId     BigInt?       @map("position_id")
+  referrerUserId BigInt?       @map("referrer_user_id")
+  filePath       String        @map("file_path") @db.VarChar(512)
+  fileType       String?       @map("file_type") @db.VarChar(32)
+  parseStatus    String        @default("PENDING") @map("parse_status") @db.VarChar(20)
+  parsedJson     Json?
+  phoneHash      String?       @map("phone_hash") @db.Char(64)
+  phoneEncrypted String?       @map("phone_encrypted") @db.VarChar(512)
+  phoneMasked    String?       @map("phone_masked") @db.VarChar(20)
+  dedupKey       String?       @unique @map("dedup_key") @db.VarChar(128)
+  importedAt     DateTime      @default(now()) @map("imported_at")
+  createdBy      BigInt?       @map("created_by")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  candidate      RecCandidate  @relation(fields: [candidateId], references: [id])
+  position       RecPosition?  @relation(fields: [positionId], references: [id])
+  referrer       SysUser?      @relation(fields: [referrerUserId], references: [id])
+
+  @@index([candidateId])
+  @@index([positionId])
+  @@map("rec_resume_version")
+}
+
+// ============ 阶段流转留痕 ============
+model RecStageAudit {
+  id            BigInt      @id @default(autoincrement())
+  candidateId   BigInt      @map("candidate_id")
+  operatorUserId BigInt?    @map("operator_user_id")
+  fromStage     String?     @map("from_stage") @db.VarChar(20)
+  toStage       String?     @map("to_stage") @db.VarChar(20)
+  action        String      @default("TRANSITION") @db.VarChar(20)
+  remark        String?     @db.VarChar(255)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  candidate     RecCandidate @relation(fields: [candidateId], references: [id])
+  operator      SysUser?     @relation(fields: [operatorUserId], references: [id])
+
+  @@index([candidateId])
+  @@map("rec_stage_audit")
+}
+
+// ============ 面试 ============
+model RecInterview {
+  id                BigInt                 @id @default(autoincrement())
+  candidateId       BigInt                 @map("candidate_id")
+  positionId        BigInt                 @map("position_id")
+  roundNo           Int                    @map("round_no")
+  roundName         String?                @map("round_name") @db.VarChar(64)
+  interviewerUserId BigInt                 @map("interviewer_user_id")
+  scheduledAt       DateTime               @map("scheduled_at")
+  mode              String                 @db.VarChar(20)
+  status            String                 @default("PENDING_FEEDBACK") @db.VarChar(20)
+  createdBy         BigInt?                @map("created_by")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  candidate         RecCandidate           @relation(fields: [candidateId], references: [id])
+  interviewer       SysUser?               @relation(fields: [interviewerUserId], references: [id])
+  feedback          RecInterviewFeedback?
+
+  @@index([candidateId])
+  @@index([interviewerUserId])
+  @@map("rec_interview")
+}
+
+model RecInterviewFeedback {
+  id          BigInt       @id @default(autoincrement())
+  interviewId BigInt       @unique @map("interview_id")
+  score       Decimal      @db.Decimal(3, 1)
+  comment     String?      @db.Text
+  submittedBy BigInt       @map("submitted_by")
+  submittedAt DateTime     @map("submitted_at")
+  revertedBy  BigInt?      @map("reverted_by")
+  revertedAt  DateTime?    @map("reverted_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  interview   RecInterview @relation(fields: [interviewId], references: [id])
+
+  @@map("rec_interview_feedback")
+}
+
+// ============ Offer ============
+model RecOffer {
+  id           BigInt           @id @default(autoincrement())
+  candidateId  BigInt           @map("candidate_id")
+  positionId   BigInt           @map("position_id")
+  salaryRange  String?          @map("salary_range") @db.VarChar(128)
+  status       String           @default("ISSUED") @db.VarChar(20)
+  issuedBy     BigInt           @map("issued_by")
+  issuedAt     DateTime         @map("issued_at")
+  resultBy     BigInt?          @map("result_by")
+  resultAt     DateTime?        @map("result_at")
+  resultRemark String?          @map("result_remark") @db.VarChar(255)
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+  candidate    RecCandidate     @relation(fields: [candidateId], references: [id])
+  position     RecPosition?     @relation(fields: [positionId], references: [id])
+  emails       RecOfferEmail[]
+
+  @@index([candidateId])
+  @@map("rec_offer")
+}
+
+model RecOfferEmail {
+  id         BigInt    @id @default(autoincrement())
+  offerId    BigInt    @map("offer_id")
+  toEmail    String    @map("to_email") @db.VarChar(255)
+  subject    String?   @db.VarChar(255)
+  status     String    @default("NOT_SENT") @db.VarChar(20)
+  sentAt     DateTime? @map("sent_at")
+  retryCount Int       @default(0) @map("retry_count")
+  lastError  String?   @map("last_error") @db.VarChar(512)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  offer      RecOffer  @relation(fields: [offerId], references: [id])
+
+  @@index([offerId])
+  @@map("rec_offer_email")
+}
+
+// ============ 邮件拉取任务 ============
+model RecMailTask {
+  id           BigInt            @id @default(autoincrement())
+  startedAt    DateTime          @map("started_at")
+  finishedAt   DateTime?         @map("finished_at")
+  status       String            @default("RUNNING") @db.VarChar(20)
+  totalMails   Int               @default(0) @map("total_mails")
+  successCount Int               @default(0) @map("success_count")
+  failCount    Int               @default(0) @map("fail_count")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  items        RecMailTaskItem[]
+
+  @@map("rec_mail_task")
+}
+
+model RecMailTaskItem {
+  id             BigInt      @id @default(autoincrement())
+  mailTaskId     BigInt      @map("mail_task_id")
+  messageId      String?     @map("message_id") @db.VarChar(255)
+  subject        String?     @db.VarChar(512)
+  fromAddr       String?     @map("from_addr") @db.VarChar(255)
+  receivedAt     DateTime?   @map("received_at")
+  attachmentName String?     @map("attachment_name") @db.VarChar(255)
+  filePath       String?     @map("file_path") @db.VarChar(512)
+  status         String      @db.VarChar(20)
+  errorMessage   String?     @map("error_message") @db.VarChar(512)
+  resumeVersionId BigInt?    @map("resume_version_id")
+  retryCount     Int         @default(0) @map("retry_count")
+  lastRetryAt    DateTime?   @map("last_retry_at")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+  mailTask       RecMailTask @relation(fields: [mailTaskId], references: [id])
+
+  @@index([mailTaskId])
+  @@map("rec_mail_task_item")
+}
+
+// ============ 系统配置 ============
+model SysConfig {
+  id          BigInt   @id @default(autoincrement())
+  configKey   String   @unique @map("config_key") @db.VarChar(64)
+  configValue String?  @map("config_value") @db.VarChar(512)
+  description String?  @db.VarChar(255)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("sys_config")
+}
