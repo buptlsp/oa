@@ -8,7 +8,7 @@ const routes = [
     path: '/',
     component: () => import('../views/Layout.vue'),
     children: [
-      { path: '', redirect: '/positions' },
+      { path: '', redirect: '/positions' }, // 默认落地页由 beforeEach 按角色调整（员工→referral）
       { path: 'positions', name: 'positions', component: () => import('../views/Positions.vue'), meta: { menuKey: 'positions', title: '职位管理' } },
       { path: 'resumes', name: 'resumes', component: () => import('../views/Resumes.vue'), meta: { menuKey: 'resumes', title: '简历库' } },
       { path: 'candidates/:id', name: 'candidateDetail', component: () => import('../views/CandidateDetail.vue'), meta: { menuKey: 'resumes', title: '候选人详情' } },
@@ -40,6 +40,11 @@ router.beforeEach(async (to) => {
     }
   }
   if (!store.user) return { path: '/login' };
+  // 角色默认落地页：员工/面试官无权访问职位管理，落到各自可用页，避免默认落地到无权限页
+  if (to.path === '/positions') {
+    if (store.user.role === 'EMPLOYEE') return { path: '/referral' };
+    if (store.user.role === 'INTERVIEWER') return { path: '/myInterviews' };
+  }
   const menuKey = to.meta.menuKey;
   if (menuKey && !store.hasMenu(menuKey)) {
     return { path: '/forbidden' };
