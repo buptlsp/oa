@@ -8,7 +8,7 @@ function createFakePrisma() {
     sysUser: { count: jest.fn(async ({ where }: any) => (where?.id?.in?.length as number) || 1) },
     recPosition: {
       findUnique: jest.fn(async ({ where }: any) => positions.find((p) => String(p.id) === String(where.id)) || null),
-      findMany: jest.fn(async () => positions),
+      findMany: jest.fn(async ({ where }: any) => positions.filter((p) => !where?.status || p.status === where.status)),
       create: jest.fn(async ({ data }: any) => {
         const p = { id: BigInt(positions.length + 1), ...data };
         positions.push(p);
@@ -93,5 +93,21 @@ describe('PositionsService（职位管理与轮次配置）', () => {
     prisma._state.positions.push({ id: 1n, code: 'P1', name: '后端', status: 'PUBLISHED' });
     const svc = buildService(prisma);
     await expect(svc.update(1n, { name: '改名' })).rejects.toThrow('仅草稿状态的职位可编辑');
+  });
+});
+
+describe('PositionsService.listPublishedForEmployee（员工只读发布中职位，REQ-006.3/006.8）', () => {
+  it('仅返回发布中职位，且不含轮次/面试官配置（最小字段）', async () => {
+    const prisma = createFakePrisma();
+    prisma._state.positions.push({ id: 1n, code: 'P1', name: '后端', status: 'DRAFT' });
+    prisma._state.positions.push({ id: 2n, code: 'P2', name: '产品经理', status: 'PUBLISHED' });
+    prisma._state.positions.push({ id: 3n, code: 'P3', name: '前端', status: 'CLOSED' });
+    const svc = buildService(prisma);
+    const rows = await svc.listPublishedForEmployee();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].name).toBe('产品经理');
+    expect(rows[0].status).toBe('PUBLISHED');
+    expect(rows[0]).not.toHaveProperty('rounds');
+    expect(rows[0]).not.toHaveProperty('keywords');
   });
 });

@@ -79,13 +79,13 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { candidateApi, interviewApi, positionApi } from '../api';
 import { useUserStore } from '../store/user';
 
 const store = useUserStore();
-const isAdmin = () => store.isAdmin;
+const isAdmin = computed(() => store.isAdmin);
 const rows = ref([]);
 const candidateOptions = ref([]);
 const roundOptions = ref([]);

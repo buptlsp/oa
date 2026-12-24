@@ -117,6 +117,24 @@ export class PositionsService {
     return this.serialize(full);
   }
 
+  /** 员工可读的发布中职位列表（只读、最小字段：不含轮次/面试官配置，防止泄露招聘配置信息） */
+  async listPublishedForEmployee() {
+    const rows = await this.prisma.recPosition.findMany({
+      where: { status: 'PUBLISHED' },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        department: true,
+        headcount: true,
+        status: true,
+        description: true,
+      },
+    });
+    return rows;
+  }
+
   async list(status?: string) {
     const where = status ? { status } : {};
     const rows = await this.prisma.recPosition.findMany({
