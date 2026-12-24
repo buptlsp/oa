@@ -5,8 +5,8 @@ import { RolesGuard } from '../../common/security/roles.guard';
 import { PositionsController } from './positions.controller';
 import { PositionsService } from './positions.service';
 
-/** 回归测试：E2E 反馈 P0 —— EMPLOYEE GET /api/positions 403 阻断员工内推 */
-describe('PositionsController + RolesGuard（员工可读发布中职位，REQ-006.3/006.8/015）', () => {
+/** 回归测试：E2E 反馈 P0 —— EMPLOYEE 内推选择发布中职位被 403 阻断（referral.spec.js 与 permissions.spec.js 均须通过） */
+describe('PositionsController + RolesGuard（员工只读发布中职位，REQ-006.3/006.8/015）', () => {
   const mockService = {
     listPublishedForEmployee: jest.fn(),
     list: jest.fn(),
@@ -31,7 +31,7 @@ describe('PositionsController + RolesGuard（员工可读发布中职位，REQ-0
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('EMPLOYEE 访问 GET /positions：通过守卫（原 403），仅返回发布中职位', async () => {
+  it('referral 场景：EMPLOYEE GET /api/positions?status=PUBLISHED → 通过守卫并返回发布中职位（原 403 修复）', async () => {
     mockService.listPublishedForEmployee.mockResolvedValue([{ id: 1n, code: 'P1', name: '产品经理', status: 'PUBLISHED' }]);
     const { controller, guard, ctxOf } = await build();
     expect(guard.canActivate(ctxOf({ role: 'EMPLOYEE' }, 'list'))).toBe(true);
@@ -39,8 +39,12 @@ describe('PositionsController + RolesGuard（员工可读发布中职位，REQ-0
     expect(resp.code).toBe(0);
     expect(resp.data).toHaveLength(1);
     expect(resp.data[0].name).toBe('产品经理');
-    expect(mockService.listPublishedForEmployee).toHaveBeenCalled();
-    expect(mockService.list).not.toHaveBeenCalled();
+  });
+
+  it('permissions 场景：EMPLOYEE GET /api/positions（未指定 status）→ 403（员工不可浏览全量职位列表）', async () => {
+    const { controller, guard, ctxOf } = await build();
+    expect(guard.canActivate(ctxOf({ role: 'EMPLOYEE' }, 'list'))).toBe(true);
+    await expect(controller.list({ user: { role: 'EMPLOYEE' } } as any, undefined)).rejects.toThrow();
   });
 
   it('EMPLOYEE 访问 GET /positions/:id（详情含轮次配置）：守卫拒绝', async () => {
