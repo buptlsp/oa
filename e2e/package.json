@@ -1,0 +1,15 @@
+{
+  "name": "oa-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "人事系统-招聘流程管理 E2E 测试（Playwright）",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.11.0"
+  }
+}

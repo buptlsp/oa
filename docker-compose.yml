@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: oa-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-oa-root-password}
+      MYSQL_DATABASE: oa
+      MYSQL_USER: oa
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-oa-password}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - oa-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-oa-root-password}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "3306:3306"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: backend.Dockerfile
+    container_name: oa-backend
+    environment:
+      DATABASE_URL: mysql://oa:${MYSQL_PASSWORD:-oa-password}@mysql:3306/oa
+      PORT: 3000
+      FRONTEND_URL: http://localhost:8080
+      STORAGE_PATH: /data/oa/resumes
+      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+      FEISHU_REDIRECT_URI: ${FEISHU_REDIRECT_URI:-http://localhost:8080/api/auth/feishu/callback}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_EXPIRE_HOURS: 2
+      PHONE_MASTER_KEY: ${PHONE_MASTER_KEY:-}
+      MAIL_IMAP_HOST: ${MAIL_IMAP_HOST:-}
+      MAIL_IMAP_PORT: ${MAIL_IMAP_PORT:-993}
+      MAIL_IMAP_USER: ${MAIL_IMAP_USER:-}
+      MAIL_IMAP_PASSWORD: ${MAIL_IMAP_PASSWORD:-}
+      MAIL_PULL_CRON: "0 */5 * * * *"
+      AI_PROVIDER_BASE_URL: ${AI_PROVIDER_BASE_URL:-}
+      AI_PROVIDER_API_KEY: ${AI_PROVIDER_API_KEY:-}
+      AI_PROVIDER_MODEL: ${AI_PROVIDER_MODEL:-}
+      OFFER_SMTP_HOST: ${OFFER_SMTP_HOST:-}
+      OFFER_SMTP_PORT: ${OFFER_SMTP_PORT:-465}
+      OFFER_SMTP_USER: ${OFFER_SMTP_USER:-}
+      OFFER_SMTP_PASSWORD: ${OFFER_SMTP_PASSWORD:-}
+    volumes:
+      - oa-resume-storage:/data/oa/resumes
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: frontend.Dockerfile
+    container_name: oa-frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  oa-mysql-data:
+  oa-resume-storage:
