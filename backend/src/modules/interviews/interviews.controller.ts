@@ -28,7 +28,7 @@ export class InterviewsController {
   }
 
   @Post(':id/feedback')
-  @RequireRole(Role.INTERVIEWER)
+  @RequireRole(Role.ADMIN, Role.INTERVIEWER)
   async submitFeedback(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: { score: number; comment?: string },

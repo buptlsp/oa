@@ -32,6 +32,11 @@
       <el-table-column label="操作" width="120">
         <template #default="{ row }">
           <el-button
+            v-if="isAdmin && row.status === 'PENDING_FEEDBACK'"
+            link type="primary" size="small"
+            @click="openFeedback(row)"
+          >提交反馈</el-button>
+          <el-button
             v-if="isAdmin && row.status === 'FEEDBACK_SUBMITTED'"
             link type="danger" size="small"
             @click="revert(row)"
@@ -74,7 +79,27 @@
         <el-button @click="arrange.visible = false">取消</el-button>
         <el-button type="primary" :loading="arrange.loading" @click="doArrange">安排</el-button>
       </div>
+    
+    <el-dialog v-model="fb.visible" title="提交面试反馈（管理员代提交）" width="480px">
+      <el-form label-width="90px">
+        <el-form-item label="候选人">
+          <span>{{ fb.row?.candidateName || '-' }}（第 {{ fb.row?.roundNo }} 轮）</span>
+        </el-form-item>
+        <el-form-item label="评分" required>
+          <el-input-number v-model="fb.score" :min="1" :max="5" :step="0.1" :precision="1" />
+          <div class="form-tip">1-5 分，可含一位小数；评分 ≥ 通过阈值（默认 3.0）为该轮通过</div>
+        </el-form-item>
+        <el-form-item label="评语">
+          <el-input v-model="fb.comment" type="textarea" :rows="3" placeholder="面试评价（可选）" />
+        </el-form-item>
+      </el-form>
+      <div class="form-tip">提交后不可自行撤回，仅管理员可回退。</div>
+      <div class="dialog-footer">
+        <el-button @click="fb.visible = false">取消</el-button>
+        <el-button type="primary" :loading="fb.loading" @click="submitFeedback">提交</el-button>
+      </div>
     </el-dialog>
+</el-dialog>
   </div>
 </template>
 
@@ -91,6 +116,7 @@ const candidateOptions = ref([]);
 const roundOptions = ref([]);
 const interviewerOptions = ref([]);
 const arrange = reactive({ visible: false, candidateId: null, roundNo: null, interviewerUserId: null, scheduledAt: null, mode: 'ONLINE', loading: false });
+const fb = reactive({ visible: false, row: null, score: 3, comment: '', loading: false });
 
 const fmt = (v) => (v ? new Date(v).toLocaleString() : '-');
 
@@ -144,6 +170,25 @@ async function doArrange() {
     load();
   } finally {
     arrange.loading = false;
+  }
+}
+function openFeedback(row) {
+  fb.row = row;
+  fb.score = 3;
+  fb.comment = '';
+  fb.visible = true;
+}
+async function submitFeedback() {
+  if (fb.score < 1 || fb.score > 5) return ElMessage.warning('评分须在 1-5 之间');
+  await ElMessageBox.confirm('确认提交反馈？提交后不可自行撤回，仅管理员可回退。', '提示', { type: 'warning' });
+  fb.loading = true;
+  try {
+    await interviewApi.submitFeedback(fb.row.id, { score: fb.score, comment: fb.comment });
+    ElMessage.success('反馈已提交');
+    fb.visible = false;
+    load();
+  } finally {
+    fb.loading = false;
   }
 }
 async function revert(row) {
