@@ -189,6 +189,7 @@ export class ResumesService {
             emailHash: emailHash || existing.emailHash,
             emailEncrypted: emailEncrypted || existing.emailEncrypted,
             emailMasked: emailMasked || existing.emailMasked,
+            calibrationStatus: 'PENDING',
           },
         });
       } else {
