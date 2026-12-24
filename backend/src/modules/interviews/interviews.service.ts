@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BizException } from '../../common/errors';
 import { AuthUser } from '../../common/security/jwt-auth.guard';
+import { Role } from '../../common/security/roles.guard';
 import { CandidateStageService, Stage } from '../candidates/candidate-stage.service';
 
 export const InterviewMode = { ONLINE: 'ONLINE', OFFLINE: 'OFFLINE', PHONE: 'PHONE' } as const;
@@ -135,7 +136,7 @@ export class InterviewsService {
   async submitFeedback(interviewId: bigint, body: { score: number; comment?: string }, user: AuthUser) {
     const interview = await this.prisma.recInterview.findUnique({ where: { id: interviewId } });
     if (!interview) throw BizException.notFound('面试记录不存在');
-    if (interview.interviewerUserId !== user.id) throw BizException.forbidden('仅被安排的面试官本人可提交反馈');
+    if (user.role !== Role.ADMIN && interview.interviewerUserId !== user.id) throw BizException.forbidden('仅被安排的面试官本人可提交反馈');
     if (interview.status !== InterviewStatus.PENDING_FEEDBACK) {
       throw BizException.badRequest('该轮面试已提交反馈，不可重复提交（反馈提交后仅管理员可回退）');
     }
