@@ -1,0 +1,97 @@
+name: Deploy Dev (hr.dev.chuanyuapp.com)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch/tag to deploy (default: fixbug)'
+        required: false
+        default: fixbug
+  push:
+    branches: [fixbug]
+
+concurrency:
+  group: deploy-dev-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || 'fixbug' }}
+
+      - name: Configure SSH access
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::error::Missing required secrets: DEPLOY_HOST / DEPLOY_USER / DEPLOY_SSH_KEY"
+            echo "Configure them at https://github.com/buptlsp/oa/settings/secrets/actions"
+            exit 1
+          fi
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          ssh-keyscan -H "$DEPLOY_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+
+      - name: Sync code to server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/opt/oa' }}
+        run: |
+          set -euo pipefail
+          echo "Syncing to $DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_DIR ..."
+          rsync -az --delete \
+            --exclude '.git/' --exclude 'node_modules/' --exclude 'dist/' \
+            --exclude '.env' --exclude '*.log' --exclude '.DS_Store' \
+            -e "ssh -i $HOME/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=$HOME/.ssh/known_hosts" \
+            ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_DIR/"
+
+      - name: Build and restart containers
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/opt/oa' }}
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/deploy_key" -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" "DEPLOY_DIR='$DEPLOY_DIR' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          # 保留服务器既有 .env（含真实凭证）；缺失时从示例生成并告警
+          if [ ! -f .env ]; then
+            cp backend/.env.example .env
+            echo "WARN: .env not found, created from backend/.env.example - fill real credentials on server"
+          fi
+          if docker compose version >/dev/null 2>&1; then
+            docker compose up -d --build
+          else
+            docker-compose up -d --build
+          fi
+          echo "---- container status ----"
+          docker ps --format 'table {{.Names}}\t{{.Status}}'
+          REMOTE
+
+      - name: Verify site
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -L "https://hr.dev.chuanyuapp.com/" || echo 000)
+          echo "site_http_code=$code"
+          asset=$(curl -sSL "https://hr.dev.chuanyuapp.com/" 2>/dev/null | grep -oE 'assets/index-[A-Za-z0-9_-]+\.js' | head -1 || true)
+          echo "frontend_asset=$asset"
+          if [ "$code" != "200" ]; then
+            echo "::error::Site check failed (HTTP $code)"
+            exit 1
+          fi

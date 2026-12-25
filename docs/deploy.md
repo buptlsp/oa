@@ -5,7 +5,7 @@
 - Docker + Docker Compose（MySQL 8 / Node 22 / Nginx 镜像）
 - 外部凭证（部署时通过环境变量注入，不落代码库）：
   - 飞书自建应用：`FEISHU_APP_ID / FEISHU_APP_SECRET / FEISHU_REDIRECT_URI`
-  - IMAP：`MAIL_IMAP_HOST / PORT / USER / PASSWORD`（hr@kookapp.cn 收件箱只读权限）
+  - IMAP：`MAIL_IMAP_HOST / PORT / USER / PASSWORD`（rd@chuanyuapp.com @ imap.feishu.cn:993 收件箱只读权限；专用密码仅部署环境配置）
   - SMTP：`OFFER_SMTP_HOST / PORT / USER / PASSWORD`（仅发信权限）
   - AI 解析（OpenAI 兼容）：`AI_PROVIDER_BASE_URL / API_KEY / MODEL`
   - 密钥：`PHONE_MASTER_KEY`（`openssl rand -base64 32`，AES-256-GCM/HMAC 主密钥）、`JWT_SECRET`

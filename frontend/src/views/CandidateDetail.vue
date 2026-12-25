@@ -4,11 +4,14 @@
       <el-button @click="$router.back()">返回</el-button>
       <span class="title">{{ detail.name || '未命名候选人' }}</span>
       <el-tag :type="stageType(detail.currentStage)">{{ detail.stageLabel }}</el-tag>
+      <el-tag v-if="detail.calibrationStatus === 'CALIBRATED'" type="success">已校准</el-tag>
+      <el-tag v-else type="warning">待校准</el-tag>
       <span class="pos">{{ detail.position?.name || '待分配职位' }}</span>
+      <el-button type="primary" plain @click="openCalibration">编辑并校准 AI 提取字段</el-button>
     </div>
 
     <el-card class="card">
-      <template #header>基本信息（🔒 手机号加密存储，默认掩码展示）</template>
+      <template #header>基本信息（🔒 手机号加密存储，默认掩码展示；姓名/邮箱/学历等可手动校准 AI 提取结果）</template>
       <el-descriptions :column="3" border>
         <el-descriptions-item label="姓名">{{ detail.name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="手机号">{{ detail.phoneMasked ? `🔒 ${detail.phoneMasked}` : '待补录' }}</el-descriptions-item>
@@ -165,6 +168,55 @@
       <el-empty v-else-if="detail.currentStage !== 'OFFER'" description="暂无 Offer" />
     </el-card>
 
+    <el-card class="card">
+      <template #header>校准记录（简历库手动编辑/校准 AI 提取信息，全程留痕）</template>
+      <el-timeline class="audit" v-if="detail.fieldLogs && detail.fieldLogs.length">
+        <el-timeline-item v-for="l in detail.fieldLogs" :key="l.id" :timestamp="fmt(l.createdAt)">
+          <b>{{ l.fieldName }}</b>：{{ l.operator?.name || '系统' }}
+          <span v-if="l.beforeValue !== l.afterValue">
+            <span class="diff-old">{{ l.beforeValue || '空' }}</span> → <span class="diff-new">{{ l.afterValue || '空' }}</span>
+          </span>
+        </el-timeline-item>
+      </el-timeline>
+      <el-empty v-else description="暂无校准记录（AI 提取后待人工校准）" />
+    </el-card>
+
+    <el-dialog v-model="calibration.visible" title="编辑并校准 AI 提取字段" width="720px">
+      <el-form label-width="100px">
+        <el-form-item label="姓名"><el-input v-model="calibration.form.name" /></el-form-item>
+        <el-form-item label="邮箱"><el-input v-model="calibration.form.email" placeholder="修改后加密存储，掩码展示" /></el-form-item>
+        <el-form-item label="年龄"><el-input-number v-model="calibration.form.age" :min="0" :max="120" /></el-form-item>
+        <el-form-item label="最高学历"><el-input v-model="calibration.form.highestEducation" placeholder="仅全日制学历" /></el-form-item>
+        <el-form-item label="教育经历">
+          <div v-for="(e, i) in calibration.form.educationExperiences" :key="i" class="row-editor">
+            <el-input v-model="e.school" placeholder="学校" style="width: 180px" />
+            <el-input v-model="e.degree" placeholder="学历" style="width: 110px" />
+            <el-input v-model="e.major" placeholder="专业" style="width: 130px" />
+            <el-input v-model="e.startDate" placeholder="开始时间" style="width: 110px" />
+            <el-input v-model="e.endDate" placeholder="结束时间" style="width: 110px" />
+            <el-button link type="danger" @click="calibration.form.educationExperiences.splice(i, 1)">删除</el-button>
+          </div>
+          <el-button link type="primary" @click="calibration.form.educationExperiences.push({ school: '', degree: '', major: '', startDate: '', endDate: '' })">+ 添加教育经历</el-button>
+        </el-form-item>
+        <el-form-item label="工作经历">
+          <div v-for="(w, i) in calibration.form.workExperiences" :key="i" class="row-editor">
+            <el-input v-model="w.company" placeholder="公司" style="width: 160px" />
+            <el-input v-model="w.title" placeholder="职位" style="width: 120px" />
+            <el-input v-model="w.startDate" placeholder="开始" style="width: 100px" />
+            <el-input v-model="w.endDate" placeholder="结束" style="width: 100px" />
+            <el-input v-model="w.description" placeholder="职责描述" style="width: 150px" />
+            <el-button link type="danger" @click="calibration.form.workExperiences.splice(i, 1)">删除</el-button>
+          </div>
+          <el-button link type="primary" @click="calibration.form.workExperiences.push({ company: '', title: '', startDate: '', endDate: '', description: '' })">+ 添加工作经历</el-button>
+        </el-form-item>
+        <div class="form-tip">保存后标记「已校准」，校准记录留痕（操作人/时间/前后值）；手机号请使用补录流程，此处不可编辑。</div>
+      </el-form>
+      <div class="dialog-footer">
+        <el-button @click="calibration.visible = false">取消</el-button>
+        <el-button type="primary" @click="saveCalibration">保存校准</el-button>
+      </div>
+    </el-dialog>
+
     <el-dialog v-model="assign.visible" title="指定职位（待分配 → 待筛选）" width="420px">
       <el-select v-model="assign.positionId" placeholder="选择发布中职位" style="width: 100%">
         <el-option v-for="p in publishedPositions" :key="p.id" :label="`${p.name}（${p.code}）`" :value="Number(p.id)" />
@@ -228,6 +280,10 @@ const publishedPositions = ref([]);
 const assign = reactive({ visible: false, positionId: null });
 const patch = reactive({ visible: false, resumeId: null, phone: '' });
 const offer = reactive({ visible: false, salaryRange: '' });
+const calibration = reactive({
+  visible: false,
+  form: { name: '', email: '', age: null, highestEducation: '', educationExperiences: [], workExperiences: [] },
+});
 const result = reactive({ visible: false, offerId: null, result: 'ACCEPTED', remark: '' });
 
 const canNext = computed(() => {
@@ -244,6 +300,35 @@ const stageType = (s) => (['REJECTED', 'DROPPED'].includes(s) ? 'danger' : s ===
 
 async function load() {
   detail.value = await candidateApi.detail(route.params.id);
+}
+
+function openCalibration() {
+  const st = detail.value.structured || {};
+  calibration.form = {
+    name: detail.value.name || st.name || '',
+    email: detail.value.emailMasked || st.emailMasked || '',
+    age: st.age ?? null,
+    highestEducation: st.highestEducation || '',
+    educationExperiences: (st.educationExperiences || []).map((e) => ({ ...e })),
+    workExperiences: (st.workExperiences || []).map((w) => ({ ...w })),
+  };
+  calibration.visible = true;
+}
+
+async function saveCalibration() {
+  const f = calibration.form;
+  const payload = {
+    name: f.name,
+    email: f.email,
+    age: f.age,
+    highestEducation: f.highestEducation,
+    educationExperiences: f.educationExperiences,
+    workExperiences: f.workExperiences,
+  };
+  await candidateApi.updateProfile(detail.value.id, payload);
+  ElMessage.success('已保存并标记「已校准」');
+  calibration.visible = false;
+  load();
 }
 async function transition(toStage) {
   const label = STAGE_LABELS[toStage];

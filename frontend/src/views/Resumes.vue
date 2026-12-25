@@ -41,6 +41,12 @@
         <template #default="{ row }">{{ CHANNEL_LABELS[row.channel] || row.channel || '-' }}</template>
       </el-table-column>
       <el-table-column prop="source" label="招聘来源" width="110" />
+      <el-table-column label="校准状态" width="110">
+        <template #default="{ row }">
+          <el-tag v-if="row.calibrationStatus === 'CALIBRATED'" type="success" size="small">已校准</el-tag>
+          <el-tag v-else type="warning" size="small">待校准</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="阶段" width="110">
         <template #default="{ row }">
           <el-tag :type="stageType(row.currentStage)">{{ row.stageLabel }}</el-tag>

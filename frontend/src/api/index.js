@@ -19,6 +19,8 @@ export const candidateApi = {
   detail: (id) => http.get(`/candidates/${id}`),
   transition: (id, toStage, remark) => http.post(`/candidates/${id}/stage`, { toStage, remark }),
   assignPosition: (id, positionId) => http.post(`/candidates/${id}/assign-position`, { positionId }),
+  // 简历库手动编辑/校准 AI 提取字段（REQ-007/008）
+  updateProfile: (id, data) => http.put(`/candidates/${id}/profile`, data),
 };
 
 export const resumeApi = {

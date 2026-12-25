@@ -17,6 +17,7 @@ model SysUser {
   role           String    @default("EMPLOYEE") @db.VarChar(20)
   status         Int       @default(1)
   referralResumes RecResumeVersion[]
+  candidateFieldLogs RecCandidateFieldLog[]
   stageAudits    RecStageAudit[]
   interviews     RecInterview[]
   interviewerRounds RecPositionRoundInterviewer[]
@@ -85,11 +86,13 @@ model RecCandidate {
   emailEncrypted   String?            @map("email_encrypted") @db.VarChar(512)
   emailMasked      String?            @map("email_masked") @db.VarChar(128)
   currentStage     String             @map("current_stage") @db.VarChar(20)
+  calibrationStatus String           @default("PENDING") @map("calibration_status") @db.VarChar(20)
   currentPositionId BigInt?           @map("current_position_id")
   currentPosition   RecPosition?      @relation(fields: [currentPositionId], references: [id])
   createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt        DateTime           @updatedAt @map("updated_at")
   resumeVersions   RecResumeVersion[]
+  fieldLogs        RecCandidateFieldLog[]
   stageAudits      RecStageAudit[]
   interviews       RecInterview[]
   offers           RecOffer[]
@@ -97,6 +100,22 @@ model RecCandidate {
   @@index([currentStage])
   @@index([currentPositionId])
   @@map("rec_candidate")
+}
+
+// ============ 候选人字段校准日志（简历库手动编辑/校准 AI 提取） ============
+model RecCandidateFieldLog {
+  id             BigInt       @id @default(autoincrement())
+  candidateId    BigInt       @map("candidate_id")
+  operatorUserId BigInt?      @map("operator_user_id")
+  fieldName      String       @map("field_name") @db.VarChar(64)
+  beforeValue    String?      @map("before_value") @db.Text
+  afterValue     String?      @map("after_value") @db.Text
+  createdAt      DateTime     @default(now()) @map("created_at")
+  candidate      RecCandidate @relation(fields: [candidateId], references: [id])
+  operator       SysUser?     @relation(fields: [operatorUserId], references: [id])
+
+  @@index([candidateId])
+  @@map("rec_candidate_field_log")
 }
 
 // ============ 简历版本 ============

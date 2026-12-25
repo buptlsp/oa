@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Post, Put, Query, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { ApiResponse } from '../../common/api-response';
 import { AuthUser } from '../../common/security/jwt-auth.guard';
@@ -29,6 +29,18 @@ export class CandidatesController {
   async detail(@Param('id', ParseIntPipe) id: number, @Req() req: Request & { user: AuthUser }) {
     const data = await this.candidatesService.detail(BigInt(id), req.user.role);
     return ApiResponse.ok(data);
+  }
+
+  /** 简历库手动编辑/校准 AI 提取字段（REQ-007/008）：ADMIN/HR */
+  @Put(':id/profile')
+  @RequireRole(Role.ADMIN, Role.HR)
+  async updateProfile(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: any,
+    @Req() req: Request & { user: AuthUser },
+  ) {
+    const data = await this.candidatesService.updateProfile(BigInt(id), body, req.user);
+    return ApiResponse.ok(data, '简历字段已校准');
   }
 
   @Post(':id/stage')
