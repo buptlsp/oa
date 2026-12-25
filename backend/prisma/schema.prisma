@@ -247,6 +247,7 @@ model RecMailTask {
   startedAt    DateTime          @map("started_at")
   finishedAt   DateTime?         @map("finished_at")
   status       String            @default("RUNNING") @db.VarChar(20)
+  errorMessage String?           @map("error_message") @db.VarChar(512)
   totalMails   Int               @default(0) @map("total_mails")
   successCount Int               @default(0) @map("success_count")
   failCount    Int               @default(0) @map("fail_count")

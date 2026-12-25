@@ -17,6 +17,7 @@
           <el-tag :type="taskStatusType(row.status)">{{ taskStatusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
+      <el-table-column prop="errorMessage" label="失败原因" min-width="200" show-overflow-tooltip />
       <el-table-column prop="totalMails" label="邮件数" width="80" />
       <el-table-column prop="successCount" label="成功" width="80" />
       <el-table-column prop="failCount" label="失败" width="80" />

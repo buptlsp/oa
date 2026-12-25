@@ -107,10 +107,11 @@ export class ImapMailPullerService {
       }
       return { taskId: task.id };
     } catch (e: any) {
-      this.logger.error(`邮件拉取任务失败: ${e?.message || e}`);
+      const errorMessage = String(e?.message || e).slice(0, 512);
+      this.logger.error(`邮件拉取任务失败: ${errorMessage}`);
       await this.prisma.recMailTask.update({
         where: { id: task.id },
-        data: { status: 'FAILED', finishedAt: new Date(), failCount: 1 },
+        data: { status: 'FAILED', finishedAt: new Date(), failCount: 1, errorMessage },
       });
       return { taskId: task.id };
     } finally {

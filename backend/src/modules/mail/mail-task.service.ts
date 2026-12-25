@@ -20,6 +20,7 @@ export class MailTaskService {
       startedAt: t.startedAt,
       finishedAt: t.finishedAt,
       status: t.status,
+      errorMessage: t.errorMessage,
       totalMails: t.totalMails,
       successCount: t.successCount,
       failCount: t.failCount,
