@@ -227,6 +227,7 @@ export class ResumesService {
         filePath: input.filePath,
         fileType: input.fileType,
         parseStatus: input.parseStatus,
+        parseError: input.parseError ?? null,
         parsedJson: parsed ? this.sanitizeParsed(parsed) : undefined,
         phoneHash,
         phoneEncrypted,
@@ -323,6 +324,7 @@ export class ResumesService {
           phoneEncrypted: this.crypto.encrypt(phone),
           phoneMasked: this.crypto.maskPhone(phone),
           parseStatus: ParseStatus.SUCCESS,
+          parseError: null,
         },
       });
       const remain = await this.prisma.recResumeVersion.count({ where: { candidateId: placeholder.id } });
@@ -341,6 +343,7 @@ export class ResumesService {
         phoneEncrypted: this.crypto.encrypt(phone),
         phoneMasked: this.crypto.maskPhone(phone),
         parseStatus: ParseStatus.SUCCESS,
+        parseError: null,
       },
     });
     return { candidateId: placeholder.id, merged: false, resumeVersionId: resumeId };
@@ -401,6 +404,7 @@ export class ResumesService {
       where: { id: resumeId },
       data: {
         parseStatus,
+        parseError,
         parsedJson: parsed ? this.sanitizeParsed(parsed) : undefined,
         phoneHash: phone && ResumeParseService.isValidPhone(phone) ? this.crypto.hash(phone) : undefined,
         phoneEncrypted: phone && ResumeParseService.isValidPhone(phone) ? this.crypto.encrypt(phone) : undefined,

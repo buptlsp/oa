@@ -36,11 +36,21 @@ export const PHONE_REGEX = /^1[3-9]\d{9}$/;
 
 const FULL_TIME_ONLY_MARKERS = ['非全日制', '在职', '函授', '自考'];
 
+/** 方舟单次调用超时默认值（ms）；可通过 AI_PROVIDER_TIMEOUT_MS 覆盖 */
+const DEFAULT_AI_PROVIDER_TIMEOUT_MS = 30000;
+
 @Injectable()
 export class ResumeParseService {
   private readonly logger = new Logger(ResumeParseService.name);
 
   constructor(private configService: ConfigService) {}
+
+  /** 读取方舟调用超时（ms），非法/未配置时回退默认 30000 */
+  private aiTimeoutMs(): number {
+    const raw = this.configService.get<string>('AI_PROVIDER_TIMEOUT_MS');
+    const parsed = Number(raw);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_AI_PROVIDER_TIMEOUT_MS;
+  }
 
   /** 从简历文件中抽取纯文本（pdf/docx；旧版 .doc 暂不支持） */
   async extractText(filePath: string, fileType?: string | null): Promise<string> {
@@ -75,6 +85,7 @@ export class ResumeParseService {
       '"education_experiences":[{"school":"学校","degree":"学历","major":"专业","start_date":"开始时间","end_date":"结束时间"}],',
       '"work_experiences":[{"company":"公司","title":"职位","start_date":"开始时间","end_date":"结束时间","description":"职责描述"}]}',
     ].join('\n');
+    const timeoutMs = this.aiTimeoutMs();
     try {
       const resp = await axios.post(
         `${baseUrl}/chat/completions`,
@@ -88,7 +99,7 @@ export class ResumeParseService {
           response_format: { type: 'json_object' },
         },
         {
-          timeout: 30000,
+          timeout: timeoutMs,
           headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         },
       );
@@ -96,9 +107,32 @@ export class ResumeParseService {
       if (!content) throw new Error('LLM 未返回内容');
       return this.normalize(JSON.parse(content));
     } catch (e: any) {
-      this.logger.warn(`AI 解析失败: ${e?.message || e}`);
-      throw new BizException(`简历 AI 解析失败：${e?.message || '未知错误'}`, 400);
+      const diagnostic = this.toDiagnosticMessage(e, timeoutMs);
+      this.logger.warn(`AI 解析失败: ${diagnostic}`);
+      throw new BizException(`简历 AI 解析失败：${diagnostic}`, 400);
     }
+  }
+
+  /**
+   * 将运行态调用错误转为可诊断错误串（供 parse_error 落库与前端展示）：
+   * - 超时（ECONNABORTED / timeout of ... exceeded）→ 显式标注超时与阈值
+   * - Axios HTTP 错误 → 提取方舟标准错误体 { error: { code, message } }，缺失时退化为状态码
+   * - 其它（LLM 未返回内容 / JSON 解析 / 网络等）→ e.message
+   */
+  private toDiagnosticMessage(e: any, timeoutMs: number): string {
+    if (!e) return '未知错误';
+    if (e.code === 'ECONNABORTED' || /timeout of \d+ms exceeded/.test(String(e.message || ''))) {
+      return `火山方舟调用超时（>${timeoutMs}ms），请检查模型响应速度或调大 AI_PROVIDER_TIMEOUT_MS`;
+    }
+    if (e.isAxiosError && e.response) {
+      const status = e.response.status;
+      const arkError = e.response.data?.error;
+      if (arkError && (arkError.code || arkError.message)) {
+        return `火山方舟调用失败 HTTP ${status} ${arkError.code || ''}: ${arkError.message || ''}`.trim();
+      }
+      return `火山方舟调用失败 HTTP ${status}`;
+    }
+    return e?.message || String(e);
   }
 
   private normalize(raw: any): ParsedResume {

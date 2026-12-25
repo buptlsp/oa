@@ -82,6 +82,12 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="失败原因" min-width="220" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="row.parseStatus === 'FAILED' && row.parseError">{{ row.parseError }}</span>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="importedAt" label="入库时间" width="160">
           <template #default="{ row }">{{ fmt(row.importedAt) }}</template>
         </el-table-column>
