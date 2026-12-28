@@ -29,6 +29,20 @@ docker-compose up -d --build
 4. 简历：HR 批量上传 / 员工内推（渠道与内推人正确）；AI 解析手机号 → 加密存储 + 掩码展示；解析失败可补录/重试。
 5. 面试：按职位轮次安排（面试官限该轮集合）→ 面试官「我的面试」提交 1-5 评分 → 全部轮次达标才可流转 Offer → 管理员可回退反馈。
 6. Offer：发放 → 有邮箱可发送 Offer 邮件（失败可重试）→ 记录结果 → 接受后流转入职。
+7. AI 解析启动告警与方舟直测（验收标准 3/2 前置）：
+   ```bash
+   # 启动期配置告警应可见（占位符/缺失时输出 warn，就绪时输出 [config] AI 简历解析配置已就绪）
+   journalctl -u oa-backend | grep '\[config\]' | tail -10
+   # curl 直测方舟端点，隔离应用层因素，定位精确错误（401/403=Key 无效；404/400=Model/接入点无效；超时=慢模型）
+   KEY=$(grep '^AI_PROVIDER_API_KEY=' /opt/oa/backend/.env | cut -d= -f2)
+   MODEL=$(grep '^AI_PROVIDER_MODEL=' /opt/oa/backend/.env | cut -d= -f2)
+   curl -sS -m 35 -w '\nHTTP %{http_code} in %{time_total}s\n' \
+     https://ark.cn-beijing.volces.com/api/v3/chat/completions \
+     -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+     -d "{\"model\":\"$MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":8}"
+   # 解析失败原因查询（修复后 parse_error 落库）
+   mysql -e "SELECT id, candidate_id, channel, parse_status, parse_error, imported_at FROM oa.rec_resume_version WHERE parse_status='FAILED' ORDER BY imported_at DESC LIMIT 20;"
+   ```
 
 ## 4. 灰度与回滚
 

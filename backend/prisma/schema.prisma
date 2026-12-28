@@ -129,6 +129,7 @@ model RecResumeVersion {
   filePath       String        @map("file_path") @db.VarChar(512)
   fileType       String?       @map("file_type") @db.VarChar(32)
   parseStatus    String        @default("PENDING") @map("parse_status") @db.VarChar(20)
+  parseError     String?       @map("parse_error") @db.VarChar(512)
   parsedJson     Json?
   phoneHash      String?       @map("phone_hash") @db.Char(64)
   phoneEncrypted String?       @map("phone_encrypted") @db.VarChar(512)

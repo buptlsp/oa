@@ -122,6 +122,7 @@ export class CandidatesService {
         referrer: v.referrer ? { id: v.referrer.id, name: v.referrer.name } : null,
         fileType: v.fileType,
         parseStatus: v.parseStatus,
+        parseError: v.parseError,
         importedAt: v.importedAt,
         createdAt: v.createdAt,
       })),

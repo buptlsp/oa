@@ -173,4 +173,71 @@ describe('ResumesService（多渠道入库与去重合并）', () => {
     expect(prisma._state.candidates[0].currentStage).toBe('PENDING_ASSIGN');
     expect(prisma._state.resumes[0].source).toBe('邮箱投递');
   });
+
+  it('解析调用失败：rec_resume_version.create 携带 parseError 落库（验收 1 可查）', async () => {
+    const prisma = createFakePrisma();
+    const svc = buildService(prisma, { name: '张三', phone: '13800001111', email: 'zs@example.com' });
+    (svc as any).parseService.parseStructured = jest
+      .fn()
+      .mockRejectedValue(new Error('火山方舟调用失败 HTTP 401 AuthenticationError: invalid api key'));
+    const result = await svc.importResume({
+      buffer: Buffer.from('fake'), originalname: 'e.pdf', channel: Channel.HR_UPLOAD, positionId: 10n, createdBy: 1n,
+    });
+    expect(result.parseStatus).toBe(ParseStatus.FAILED);
+    expect(result.parseError).toContain('HTTP 401');
+    expect(prisma._state.resumes[0].parseStatus).toBe(ParseStatus.FAILED);
+    expect(prisma._state.resumes[0].parseError).toContain('HTTP 401');
+  });
+
+  it('重新解析失败：parse_error 写入可诊断错误串', async () => {
+    const prisma = createFakePrisma();
+    const svc = buildService(prisma, { name: '张三', phone: '13800001111', email: 'zs@example.com' });
+    (svc as any).parseService.parseStructured = jest
+      .fn()
+      .mockRejectedValue(new Error('火山方舟调用失败 HTTP 404 ModelNotFound: model not found'));
+    await svc.importResume({ buffer: Buffer.from('fake'), originalname: 'e.pdf', channel: Channel.HR_UPLOAD, positionId: 10n, createdBy: 1n });
+    const resume = prisma._state.resumes[0];
+    expect(resume.parseError).toContain('HTTP 404');
+
+    (svc as any).parseService.parseStructured = jest
+      .fn()
+      .mockRejectedValue(new Error('火山方舟调用失败 HTTP 401 AuthenticationError: invalid api key'));
+    const r = await svc.reparse(resume.id, { id: 1n, role: 'HR', name: 'HR' } as any);
+    expect(r.parseStatus).toBe(ParseStatus.FAILED);
+    expect(prisma._state.resumes[0].parseError).toContain('HTTP 401');
+  });
+
+  it('重新解析成功：parse_status=SUCCESS 且 parse_error 置 NULL', async () => {
+    const prisma = createFakePrisma();
+    const svc = buildService(prisma, { name: '张三', phone: '13800001111', email: 'zs@example.com' });
+    (svc as any).parseService.parseStructured = jest.fn().mockRejectedValue(new Error('boom'));
+    await svc.importResume({ buffer: Buffer.from('fake'), originalname: 'e.pdf', channel: Channel.HR_UPLOAD, positionId: 10n, createdBy: 1n });
+    const resume = prisma._state.resumes[0];
+    expect(resume.parseStatus).toBe(ParseStatus.FAILED);
+    expect(resume.parseError).toBe('boom');
+
+    (svc as any).parseService.parseStructured = jest
+      .fn()
+      .mockResolvedValue({ name: '张三', phone: '13800001111', email: 'zs@example.com' });
+    const r = await svc.reparse(resume.id, { id: 1n, role: 'HR', name: 'HR' } as any);
+    expect(r.parseStatus).toBe(ParseStatus.SUCCESS);
+    expect(r.parseError).toBeNull();
+    expect(prisma._state.resumes[0].parseStatus).toBe(ParseStatus.SUCCESS);
+    expect(prisma._state.resumes[0].parseError).toBeNull();
+  });
+
+  it('补录手机号成功：parse_error 清空', async () => {
+    const prisma = createFakePrisma();
+    const svc = buildService(prisma, { name: '李四', phone: undefined });
+    (svc as any).parseService.parseStructured = jest.fn().mockRejectedValue(new Error('火山方舟调用超时（>30000ms）'));
+    await svc.importResume({ buffer: Buffer.from('x'), originalname: 'c.pdf', channel: Channel.HR_UPLOAD, positionId: 10n, createdBy: 1n });
+    const resume = prisma._state.resumes[0];
+    expect(resume.parseStatus).toBe(ParseStatus.FAILED);
+    expect(resume.parseError).toContain('火山方舟调用超时');
+
+    const r = await svc.patchPhone(resume.id, '13800001111', { id: 1n, role: 'HR', name: 'HR' } as any);
+    expect(r.merged).toBe(false);
+    expect(prisma._state.resumes[0].parseStatus).toBe(ParseStatus.SUCCESS);
+    expect(prisma._state.resumes[0].parseError).toBeNull();
+  });
 });
